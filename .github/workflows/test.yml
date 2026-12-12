@@ -1,0 +1,44 @@
+# Tests the stdio package (server.py -> iris-mcp wheel). The Cloudflare Worker
+# under worker/ is a separate package and is not built or tested here.
+name: test
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  wheel-smoke:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: ["3.10", "3.11", "3.12", "3.13"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+      - name: Build the wheel
+        run: |
+          python -m pip install --upgrade build
+          python -m build --wheel
+      - name: Install into a clean venv
+        run: |
+          python -m venv "$RUNNER_TEMP/venv"
+          "$RUNNER_TEMP/venv/bin/pip" install --quiet dist/*.whl
+          test -x "$RUNNER_TEMP/venv/bin/iris-mcp"
+      - name: Console script starts, tools import, scopes are minimal
+        # Run from RUNNER_TEMP so `import server` cannot pick up the checkout.
+        # IRIS_ENABLE_SEND is deliberately not set anywhere in this workflow.
+        working-directory: ${{ runner.temp }}
+        run: |
+          expected=$(sed -n 's/^version = "\(.*\)"/\1/p' "$GITHUB_WORKSPACE/pyproject.toml")
+          test -n "$expected"
+          "$RUNNER_TEMP/venv/bin/python" -I "$GITHUB_WORKSPACE/.github/scripts/smoke_stdio.py" \
+            "$RUNNER_TEMP/venv/bin/iris-mcp" "$expected"

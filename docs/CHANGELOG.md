@@ -1,6 +1,8 @@
 # Changelog
 
 ## Unreleased — 2026-12-11
+- **Fixed:** `serverInfo.version` now reports iris's package version (read from the installed `iris-mcp` metadata; `0.0.0+unknown` when run from a source checkout) instead of the MCP SDK's version.
+- **CI:** new `test` workflow for the stdio package — builds the wheel, installs it in a clean venv on Python 3.10–3.13, and checks the console script starts over stdio, every tool is registered, and `SCOPES == ["Mail.ReadWrite"]` with `IRIS_ENABLE_SEND` unset. `worker/` is not covered.
 - **Added:** `iris_list_subscriptions` — scan-only mailing-list inventory from List-Unsubscribe headers (sender, count, last seen, method, target host). Read-only, registered with the other read tools (off when reads are disabled). Not yet published to PyPI.
 
 ## 0.3.0 — 2026-09-25
