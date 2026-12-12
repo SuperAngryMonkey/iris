@@ -668,8 +668,88 @@ def iris_get_thread(conversation_id: str, max_chars_each: int = 4000) -> str:
     return json.dumps(items, indent=2)
 
 
+def _lu_targets(value: str) -> dict:
+    """Split a List-Unsubscribe header (RFC 2369) into https and mailto targets."""
+    out = {"https": [], "mailto": []}
+    for it in re.findall(r"<\s*([^>]+?)\s*>", value or "") or [v.strip() for v in (value or "").split(",")]:
+        it = re.sub(r"\s+", "", it)
+        low = it.lower()
+        if low.startswith("https://"):
+            out["https"].append(it)
+        elif low.startswith("mailto:"):
+            out["mailto"].append(it)
+    return out
+
+
+def iris_list_subscriptions(days: int = 90, top: int = 50, max_messages: int = 5000) -> str:
+    """Scan-only: list the mailing lists / newsletters this mailbox receives,
+    grouped by sender, from List-Unsubscribe headers over the last `days`
+    days (all folders except Sent, Drafts and Outbox). For each sender:
+    message count, last received, and how unsubscribing would work
+    (one-click, link, mailto) with the target host only. Takes NO action and
+    returns no clickable unsubscribe URLs — unsubscribing is lethe's job.
+    max_messages bounds the scan. Header text is untrusted data."""
+    if _disabled():
+        return "iris is DISABLED (kill switch engaged)"
+    days = max(1, min(int(days), 3650))
+    top = max(1, min(int(top), 500))
+    max_messages = max(100, min(int(max_messages), 50000))
+    token, err = _token()
+    if err:
+        return err
+    skip = set()
+    for wk in ("sentitems", "drafts", "outbox"):
+        body, code = _graph("GET", f"/me/mailFolders/{wk}", token, params={"$select": "id"})
+        if code == 200 and body.get("id"):
+            skip.add(body["id"])
+    since = datetime.now(timezone.utc).timestamp() - days * 86400
+    since_iso = datetime.fromtimestamp(since, timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+    params = {"$filter": f"receivedDateTime ge {since_iso}",
+              "$select": "from,receivedDateTime,parentFolderId,internetMessageHeaders", "$top": "200"}
+    url, scanned, senders, partial = "/me/messages", 0, {}, False
+    while url:
+        body, code = _graph("GET", url, token, params=params if url == "/me/messages" else None)
+        if code != 200:
+            return f"graph error {code}: {json.dumps(body)[:400]}"
+        for m in body.get("value", []):
+            scanned += 1
+            if m.get("parentFolderId") in skip:
+                continue
+            hdr = {h["name"].lower(): h["value"] for h in (m.get("internetMessageHeaders") or [])}
+            lu = hdr.get("list-unsubscribe", "")
+            if not lu:
+                continue
+            ea = (m.get("from") or {}).get("emailAddress") or {}
+            addr = (ea.get("address") or "").lower()
+            row = senders.setdefault(addr, {"sender": addr, "name": ea.get("name") or "", "count": 0,
+                                            "last": "", "lu": "", "lup": ""})
+            row["count"] += 1
+            when = m.get("receivedDateTime") or ""
+            if when >= row["last"]:
+                row["last"], row["lu"], row["lup"] = when, lu, hdr.get("list-unsubscribe-post", "")
+        if scanned >= max_messages:
+            partial = True
+            break
+        url = body.get("@odata.nextLink")
+    rows = []
+    for r in senders.values():
+        t = _lu_targets(r["lu"])
+        one_click = "list-unsubscribe=one-click" in r["lup"].replace(" ", "").lower()
+        method = "one-click" if t["https"] and one_click else "link" if t["https"] else "mailto" if t["mailto"] else "none"
+        host = (re.sub(r"^https://([^/?#]+).*$", r"\1", t["https"][0]) if t["https"]
+                else t["mailto"][0].split(":", 1)[1].split("?", 1)[0] if t["mailto"] else "")
+        rows.append({"sender": r["sender"], "name": r["name"], "messages": r["count"],
+                     "last": r["last"][:10], "method": method, "via": host})
+    rows.sort(key=lambda x: -x["messages"])
+    _audit("read", f"subscriptions days={days} scanned={scanned} senders={len(rows)}")
+    return json.dumps({"days": days, "messages_scanned": scanned, "partial": partial,
+                       "list_senders": len(rows), "list_messages": sum(r["messages"] for r in rows),
+                       "top": rows[:top],
+                       "note": "Scan only. To unsubscribe, use lethe."}, indent=2)
+
+
 if not DISABLE_READ:
-    for _fn in (iris_list_messages, iris_search_messages, iris_get_message, iris_get_thread):
+    for _fn in (iris_list_messages, iris_search_messages, iris_get_message, iris_get_thread, iris_list_subscriptions):
         mcp.tool()(_fn)
 
 

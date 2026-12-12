@@ -1,5 +1,8 @@
 # Changelog
 
+## Unreleased — 2026-12-11
+- **Added:** `iris_list_subscriptions` — scan-only mailing-list inventory from List-Unsubscribe headers (sender, count, last seen, method, target host). Read-only, registered with the other read tools (off when reads are disabled). Not yet published to PyPI.
+
 ## 0.3.0 — 2026-09-25
 
 - **Read tools.** `Mail.ReadWrite` has always permitted reading; iris now exposes it:

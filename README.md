@@ -112,6 +112,7 @@ to an HTTP transport is possible, but out of scope for this project.
 | `iris_search_messages` | Searches the mailbox with Outlook/KQL syntax (`from:`, `subject:`, `received>=`…) |
 | `iris_get_message` | Reads one message in full: headers, plain-text body, attachment names |
 | `iris_get_thread` | Reads a whole conversation, oldest first |
+| `iris_list_subscriptions(days, top, max_messages)` | Scan-only list of newsletters / mailing lists by sender (count, last seen, one-click / link / mailto, target host). Takes no action; unsubscribing is lethe's job. |
 | `iris_create_draft` | Writes a draft (to/cc/bcc, subject, body or HTML, optional reply-to, optional `folder`) |
 | `iris_list_drafts` | Lists what is waiting in a draft folder (optional `folder`) |
 | `iris_update_draft` | Revises a draft in place |
