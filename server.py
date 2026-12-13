@@ -39,6 +39,7 @@ import os
 import re
 import time
 from datetime import datetime, timezone
+from importlib.metadata import PackageNotFoundError, version as _pkg_version
 from pathlib import Path
 
 import msal
@@ -73,7 +74,15 @@ MAX_BODY = 500_000
 
 EMAIL_RE = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
 
+try:
+    __version__ = _pkg_version("iris-mcp")
+except PackageNotFoundError:  # running from a source checkout, not installed
+    __version__ = "0.0.0+unknown"
+
 mcp = FastMCP("iris")
+# FastMCP has no version argument; unset, the SDK reports its own version as
+# serverInfo.version. Set it on the underlying server so clients see iris's.
+mcp._mcp_server.version = __version__
 
 
 # ----------------------------------------------------------------- plumbing
